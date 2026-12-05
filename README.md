@@ -67,6 +67,7 @@ Cada canción se guarda en **dos versiones**: `Título.mp4` (sin voz) y `Título
 - **Volumen de la voz guía:** en `http://localhost:3000/preparar`, sección **Voz guía** (15 % a 70 %, recomendado 30 %). Se aplica a las canciones nuevas.
 - **Canciones que ya estaban listas:** en esa misma sección, **"Aplicar este volumen a todas las canciones ya listas"**. Tarda segundos por canción (no vuelve a quitar la voz ni a dibujar el video) y la app del teléfono las recibe con ⟳.
 - Cuesta espacio: cada versión pesa unos 5-8 MB.
+- **Cómo saber cuáles tienen voz guía:** en la lista de la app, cada canción lleva una etiqueta (**🎤 con voz guía** o **🎙️ solo sin voz**), debajo de los botones hay un resumen ("voz guía en X de Y canciones") y el botón **🎤 Solo con voz guía** muestra únicamente las que la tienen. Las canciones preparadas antes de esta función no la tienen hasta que, en la PC, uses **Voz guía → Aplicar … a todas las canciones ya listas**.
 
 ## Letras correctas
 La letra que escribe Whisper "al oído" puede tener errores. Hay tres formas de mejorarla (en `http://localhost:3000/preparar`, botón **Letra** de cada canción):

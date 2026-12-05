@@ -25,6 +25,9 @@
   button.icon { background:var(--card); padding:10px 13px; font-size:1.05rem; }
   button:disabled { opacity:.55; }
   button.sel { background:var(--pink); }
+  .tag { display:inline-block; font-size:.72rem; padding:2px 8px; border-radius:999px; margin-top:3px; }
+  .tag.ok { background:rgba(110,231,160,.15); color:#6ee7a0; } .tag.no { background:rgba(185,167,214,.12); color:var(--muted); }
+  .item.dim { opacity:.55; }
   .acts { display:flex; gap:6px; flex:none; } .item .acts button { padding:10px 14px; }
   .qhead { display:flex; gap:6px; align-items:center; margin-top:22px; } .qhead h2 { flex:1; margin:0; }
   button.warn { background:transparent; border:1px solid #ff8b8b; color:#ff8b8b; padding:8px 10px; font-size:.8rem; }
@@ -81,13 +84,14 @@
 <main id="app" style="display:none">
   <div id="stage">
     <video id="vid" playsinline controls></video>
-    <div id="idle"><b>🎵 Elige una canción</b><span>Toca “Cantar” en cualquiera de la lista</span></div>
+    <div id="idle"><b>🎵 Elige una canción</b><span>Toca “▶ Ya” en cualquiera de la lista</span></div>
   </div>
   <div id="now"></div>
   <div class="row" id="voiceRow" style="margin:0 0 8px">
     <button class="sec sel" id="vOff">🎙️ Sin voz</button>
     <button class="sec" id="vOn">🎤 Con voz guía</button>
   </div>
+  <div class="hint" id="guideInfo" style="margin:-2px 2px 8px"></div>
   <div class="row">
     <button class="sec" id="nextBtn">⏭ Siguiente</button>
     <button class="sec" id="castBtn" style="display:none">📡 Transmitir a la TV</button>
@@ -184,6 +188,7 @@ const title = n => n.replace(/\.(mp4|m4v|mov|webm)$/i, '');
 // ---------- Biblioteca ----------
 let lib = ls.get('kp.lib', []);                       // [{name, songs:[{id,title}]}]
 let folder = ls.get('kp.folder', '*');
+let onlyGuide = ls.get('kp.onlyGuide', false);       // mostrar solo canciones que tienen voz guía
 async function loadLibrary(manual) {
   $('libMsg').textContent = 'Cargando canciones…';
   try {
@@ -205,15 +210,25 @@ async function loadLibrary(manual) {
 function renderLibrary() {
   if (folder !== '*' && !lib.some(f => f.name === folder)) folder = '*';
   const total = lib.reduce((n, f) => n + f.songs.length, 0);
+  const withGuide = lib.reduce((n, f) => n + f.songs.filter(x => x.gid).length, 0);
   $('folders').innerHTML = [`<button class="chip ${folder === '*' ? 'on' : ''}" data-f="*">Todas (${total})</button>`,
-    ...lib.map(f => `<button class="chip ${f.name === folder ? 'on' : ''}" data-f="${esc(f.name)}">📁 ${esc(f.name)} (${f.songs.length})</button>`)].join('');
+    ...lib.map(f => `<button class="chip ${f.name === folder ? 'on' : ''}" data-f="${esc(f.name)}">📁 ${esc(f.name)} (${f.songs.length})</button>`),
+    `<button class="chip ${onlyGuide ? 'on' : ''}" data-gf="1">🎤 Solo con voz guía (${withGuide})</button>`].join('');
+  $('guideInfo').textContent = !total ? '' : withGuide === total ? `🎤 Las ${total} canciones tienen voz guía.`
+    : `🎤 Voz guía en ${withGuide} de ${total} canciones. Las demás suenan sin voz (se preparan en la PC: Voz guía → “Aplicar … a todas”).`;
   const songs = visibleSongs();
   $('folderActions').style.display = songs.length ? 'flex' : 'none';
-  $('songs').innerHTML = songs.map((s, i) => `<div class="item"><div class="t">🎵 ${esc(s.title)}${folder === '*' ? `<small>📁 ${esc(s.folder)}</small>` : ''}</div>
-    <div class="acts"><button data-i="${i}" data-act="now">▶ Ya</button><button class="sec" data-i="${i}" data-act="add" title="Añadir a la fila">＋</button></div></div>`).join('');
+  $('songs').innerHTML = songs.length ? songs.map((s, i) => `<div class="item ${voice === 'guide' && !s.gid ? 'dim' : ''}"><div class="t">🎵 ${esc(s.title)}${folder === '*' ? `<small>📁 ${esc(s.folder)}</small>` : ''}
+      <span class="tag ${s.gid ? 'ok' : 'no'}">${s.gid ? '🎤 con voz guía' : '🎙️ solo sin voz'}</span></div>
+    <div class="acts"><button data-i="${i}" data-act="now">▶ Ya</button><button class="sec" data-i="${i}" data-act="add" title="Añadir a la fila">＋</button></div></div>`).join('')
+    : (onlyGuide ? '<p class="hint">Ninguna canción de aquí tiene voz guía todavía. Apaga “Solo con voz guía” o prepárala en la PC.</p>' : '');
 }
-const visibleSongs = () => lib.filter(f => folder === '*' || f.name === folder).flatMap(f => f.songs.map(s => ({ ...s, folder: f.name })));
-$('folders').onclick = e => { const b = e.target.closest('button[data-f]'); if (b) { folder = b.dataset.f; ls.set('kp.folder', folder); renderLibrary(); } };
+const visibleSongs = () => lib.filter(f => folder === '*' || f.name === folder).flatMap(f => f.songs.map(s => ({ ...s, folder: f.name }))).filter(s => !onlyGuide || s.gid);
+$('folders').onclick = e => {
+  const g = e.target.closest('button[data-gf]');
+  if (g) { onlyGuide = !onlyGuide; ls.set('kp.onlyGuide', onlyGuide); return renderLibrary(); }
+  const b = e.target.closest('button[data-f]'); if (b) { folder = b.dataset.f; ls.set('kp.folder', folder); renderLibrary(); }
+};
 $('songs').onclick = e => {
   const b = e.target.closest('button[data-i]'); if (!b) return;
   const song = visibleSongs()[+b.dataset.i];
@@ -268,7 +283,7 @@ function renderQueue() {
   $('qTitle').textContent = 'En la fila' + (queue.length ? ` (${queue.length})` : '');
   const resume = (playing == null && queue.length)
     ? `<div class="item"><div class="t">Quedaron ${queue.length} canciones de antes.</div><button data-start="1">▶ Seguir</button></div>` : '';
-  $('queue').innerHTML = resume + (queue.length ? queue.slice(0, MAX_SHOWN).map((s, i) => `<div class="item ${s.qid === playing ? 'now' : ''}"><div class="t">${s.qid === playing ? '▶️ Sonando · ' : (i + 1) + '. '}<b>${esc(s.singer)}</b><small>${esc(s.title)}</small></div>
+  $('queue').innerHTML = resume + (queue.length ? queue.slice(0, MAX_SHOWN).map((s, i) => `<div class="item ${s.qid === playing ? 'now' : ''}"><div class="t">${s.qid === playing ? '▶️ Sonando · ' : (i + 1) + '. '}<b>${esc(s.singer)}</b><small>${esc(s.title)}${s.gid ? ' · 🎤 voz guía' : ''}</small></div>
     <div class="acts">${s.qid === playing ? `<button class="ghost" data-rm="${s.qid}">Saltar</button>` : `<button class="ghost" data-up="${s.qid}">▶ Ya</button><button class="ghost" data-rm="${s.qid}">✕</button>`}</div></div>`).join('')
     + (queue.length > MAX_SHOWN ? `<p class="hint">… y ${queue.length - MAX_SHOWN} más. Usa “Vaciar fila” para empezar de cero.</p>` : '') : '<p class="hint">La fila está vacía.</p>');
 }
@@ -301,7 +316,7 @@ let voice = ls.get('kp.voice', 'off');
 const songFile = s => (voice === 'guide' && s.gid) ? s.gid : s.id;
 function paintVoice() { $('vOff').classList.toggle('sel', voice !== 'guide'); $('vOn').classList.toggle('sel', voice === 'guide'); }
 function setVoice(v) {
-  voice = v; ls.set('kp.voice', v); paintVoice();
+  voice = v; ls.set('kp.voice', v); paintVoice(); renderLibrary();
   const cur = queue[0];
   if (playing == null || !cur) return;
   if (v === 'guide' && !cur.gid) { toast('Esta canción todavía no tiene voz guía'); return; }
