@@ -25,6 +25,9 @@
   button.icon { background:var(--card); padding:10px 13px; font-size:1.05rem; }
   button:disabled { opacity:.55; }
   button.sel { background:var(--pink); }
+  .acts { display:flex; gap:6px; flex:none; } .item .acts button { padding:10px 14px; }
+  .qhead { display:flex; gap:6px; align-items:center; margin-top:22px; } .qhead h2 { flex:1; margin:0; }
+  button.warn { background:transparent; border:1px solid #ff8b8b; color:#ff8b8b; padding:8px 10px; font-size:.8rem; }
   .row { display:flex; gap:8px; align-items:center; } .row > * { flex:1; } .row > .fit { flex:none; }
   #stage { position:relative; background:#000; border-radius:14px; overflow:hidden; aspect-ratio:16/9; }
   #stage video { width:100%; height:100%; object-fit:contain; background:#000; display:none; }
@@ -100,7 +103,8 @@
   <div id="songs"></div>
   <div id="libMsg" class="hint"></div>
 
-  <h2>En la fila</h2>
+  <div class="qhead"><h2 id="qTitle">En la fila</h2>
+    <button class="warn" id="clearQ">🗑 Vaciar fila</button><button class="warn" id="stopAll">⏹ Parar</button></div>
   <input id="who" placeholder="¿Quién canta?" maxlength="30">
   <div id="queue"></div>
 </main>
@@ -206,30 +210,76 @@ function renderLibrary() {
   const songs = visibleSongs();
   $('folderActions').style.display = songs.length ? 'flex' : 'none';
   $('songs').innerHTML = songs.map((s, i) => `<div class="item"><div class="t">🎵 ${esc(s.title)}${folder === '*' ? `<small>📁 ${esc(s.folder)}</small>` : ''}</div>
-    <button data-i="${i}">Cantar</button></div>`).join('');
+    <div class="acts"><button data-i="${i}" data-act="now">▶ Ya</button><button class="sec" data-i="${i}" data-act="add" title="Añadir a la fila">＋</button></div></div>`).join('');
 }
 const visibleSongs = () => lib.filter(f => folder === '*' || f.name === folder).flatMap(f => f.songs.map(s => ({ ...s, folder: f.name })));
 $('folders').onclick = e => { const b = e.target.closest('button[data-f]'); if (b) { folder = b.dataset.f; ls.set('kp.folder', folder); renderLibrary(); } };
-$('songs').onclick = e => { const b = e.target.closest('button[data-i]'); if (b) { enqueue([visibleSongs()[+b.dataset.i]]); b.textContent = '✓ Añadida'; } };
+$('songs').onclick = e => {
+  const b = e.target.closest('button[data-i]'); if (!b) return;
+  const song = visibleSongs()[+b.dataset.i];
+  if (b.dataset.act === 'now') playNow(song); else enqueue([song]);
+};
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-$('playFolder').onclick = () => enqueue(visibleSongs());
-$('shuffleFolder').onclick = () => enqueue(shuffle(visibleSongs()));
+$('playFolder').onclick = () => playList(visibleSongs());
+$('shuffleFolder').onclick = () => playList(shuffle(visibleSongs()));
 
 // ---------- Fila y reproducción ----------
 let queue = ls.get('kp.queue', []), playing = null, qid = Date.now();
+if (Date.now() - ls.get('kp.queueAt', 0) > 3 * 3600 * 1000) queue = [];   // una fila de hace más de 3 horas no se conserva
 const vid = $('vid'), who = $('who'); who.value = ls.get('kp.who', ''); who.oninput = () => ls.set('kp.who', who.value);
+const mkItem = song => ({ qid: ++qid, id: song.id, gid: song.gid || '', title: song.title, singer: who.value.trim() || 'Fiesta' });
+const current = () => (playing != null && queue[0] && queue[0].qid === playing) ? queue[0] : null;
+
+// Añadir al final de la fila, sin repetir canciones que ya están esperando
 function enqueue(songs) {
-  const singer = who.value.trim() || 'Fiesta';
-  songs.forEach(s => queue.push({ qid: ++qid, id: s.id, gid: s.gid || '', title: s.title, singer }));
-  saveQueue(); renderQueue(); if (playing == null) playNext();
-  toast(songs.length > 1 ? `${songs.length} canciones añadidas` : 'Añadida a la fila');
+  const have = new Set(queue.map(q => q.id));
+  const fresh = songs.filter((s, i) => !have.has(s.id) && songs.findIndex(x => x.id === s.id) === i);
+  if (!fresh.length) return toast('Esa canción ya está en la fila');
+  fresh.forEach(s => queue.push(mkItem(s)));
+  saveQueue(); renderQueue();
+  if (playing == null) playNext();
+  toast(fresh.length > 1 ? `${fresh.length} canciones añadidas` : 'Añadida a la fila');
 }
-const saveQueue = () => ls.set('kp.queue', queue);
+// Sonar AHORA: la canción pasa al frente y arranca al instante; la que sonaba se reemplaza y el resto de la fila sigue después
+function playNow(song) {
+  const cur = current();
+  queue = [mkItem(song), ...queue.filter(q => q !== cur && q.id !== song.id)];
+  saveQueue(); playNext();
+}
+// Reproducir una lista (carpeta o aleatorio): reemplaza la fila y empieza ya
+function playList(songs) {
+  if (!songs.length) return;
+  queue = songs.map(mkItem);
+  saveQueue(); playNext();
+  toast(`Sonando ${songs.length} canciones`);
+}
+function clearQueue() {
+  const cur = current(), pending = queue.length - (cur ? 1 : 0);
+  if (pending <= 0) return toast('La fila ya está vacía');
+  if (!confirm(`¿Vaciar la fila? Se quitan ${pending} canciones que esperan.${cur ? ' La que suena sigue.' : ''}`)) return;
+  queue = cur ? [cur] : []; saveQueue(); renderQueue(); toast('Fila vaciada');
+}
+function stopAll() { queue = []; saveQueue(); playNext(); }
+$('clearQ').onclick = clearQueue;
+$('stopAll').onclick = () => { if (queue.length && confirm('¿Parar la música y vaciar toda la fila?')) stopAll(); };
+const saveQueue = () => { ls.set('kp.queue', queue); ls.set('kp.queueAt', Date.now()); };
+const MAX_SHOWN = 25;
 function renderQueue() {
-  $('queue').innerHTML = queue.length ? queue.map((s, i) => `<div class="item ${s.qid === playing ? 'now' : ''}"><div class="t">${s.qid === playing ? '▶️ Sonando · ' : (i + 1) + '. '}<b>${esc(s.singer)}</b><small>${esc(s.title)}</small></div>
-    <button class="ghost" data-rm="${s.qid}">Quitar</button></div>`).join('') : '<p class="hint">La fila está vacía.</p>';
+  $('qTitle').textContent = 'En la fila' + (queue.length ? ` (${queue.length})` : '');
+  const resume = (playing == null && queue.length)
+    ? `<div class="item"><div class="t">Quedaron ${queue.length} canciones de antes.</div><button data-start="1">▶ Seguir</button></div>` : '';
+  $('queue').innerHTML = resume + (queue.length ? queue.slice(0, MAX_SHOWN).map((s, i) => `<div class="item ${s.qid === playing ? 'now' : ''}"><div class="t">${s.qid === playing ? '▶️ Sonando · ' : (i + 1) + '. '}<b>${esc(s.singer)}</b><small>${esc(s.title)}</small></div>
+    <div class="acts">${s.qid === playing ? `<button class="ghost" data-rm="${s.qid}">Saltar</button>` : `<button class="ghost" data-up="${s.qid}">▶ Ya</button><button class="ghost" data-rm="${s.qid}">✕</button>`}</div></div>`).join('')
+    + (queue.length > MAX_SHOWN ? `<p class="hint">… y ${queue.length - MAX_SHOWN} más. Usa “Vaciar fila” para empezar de cero.</p>` : '') : '<p class="hint">La fila está vacía.</p>');
 }
-$('queue').onclick = e => { const b = e.target.closest('button[data-rm]'); if (!b) return; const id = +b.dataset.rm; if (id === playing) return advance(); queue = queue.filter(s => s.qid !== id); saveQueue(); renderQueue(); };
+$('queue').onclick = e => {
+  const st = e.target.closest('button[data-start]'); if (st) return playNext();
+  const up = e.target.closest('button[data-up]');
+  if (up) { const it = queue.find(q => q.qid === +up.dataset.up); if (it) { const cur = current(); queue = [it, ...queue.filter(q => q !== it && q !== cur)]; saveQueue(); playNext(); } return; }
+  const b = e.target.closest('button[data-rm]'); if (!b) return;
+  const id = +b.dataset.rm; if (id === playing) return advance();
+  queue = queue.filter(s => s.qid !== id); saveQueue(); renderQueue();
+};
 
 function playNext() {                                // reproduce la primera de la fila (queue[0] = la que suena)
   const cur = queue[0];

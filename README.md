@@ -76,7 +76,12 @@ La letra que escribe Whisper "al oído" puede tener errores. Hay tres formas de 
 Cambiar la letra tarda menos de un minuto (no vuelve a separar la voz) y reemplaza el video en Drive. Un video con subtítulos *grabados en la imagen* no sirve.
 
 ## Uso diario
-Abrir la app → elegir **carpeta** → **▶ Reproducir carpeta** (o 🔀) o **Cantar** en una canción.
+Abrir la app y elegir:
+- **▶ Ya** en una canción: **suena al instante** (reemplaza la que sonaba; el resto de la fila sigue después).
+- **＋** en una canción: la añade al final de la fila (no se repite si ya estaba).
+- **▶ Reproducir carpeta** / **🔀 Aleatorio**: **reemplazan la fila y empiezan ya**, así que tocarlos varias veces no acumula canciones.
+- En la fila: **▶ Ya** salta a esa canción, **✕** la quita, **🗑 Vaciar fila** borra todo lo que espera (la que suena sigue) y **⏹ Parar** detiene la música y vacía todo.
+- Una fila de hace más de 3 horas se descarta sola al abrir la app.
 **Para ver en la TV (Chromecast / Smart TV con Google Cast):** en Chrome, menú ⋮ → **Transmitir…** → elige la TV. La TV muestra toda la app y sigues eligiendo canciones desde el teléfono sin volver a conectar.
 (El botón 📡 de la app transmite solo el video de la canción que suena, por eso pide empezar una canción primero. En iPhone: AirPlay.)
 Si agregaste canciones nuevas desde la PC, toca ⟳ para actualizar la lista.

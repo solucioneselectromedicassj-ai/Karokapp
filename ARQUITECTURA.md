@@ -36,3 +36,7 @@
 - `pc/process.py`: `make_guide` mezcla `karaoke.mp4` (instrumental) con `vocals.mp3` * nivel (`amix weights`, `normalize=0`) copiando el video (`-c:v copy`) -> `karaoke_guia.mp4`. Nivel por `GUIDE_LEVEL` (0.05-1.0). Modo `guide` = rehacer solo esa versión.
 - `pc/server.js`: ajustes en `pc/settings.json` (`GET/POST /api/settings`, `guideLevel` en %), `POST /api/library/guide-all`. `publish` copia ambas versiones: `Carpeta/Título.mp4` y `Carpeta/Título (con voz guia).mp4`; `unpublish` borra ambas.
 - `player/index.html`: `buildSongs` agrupa por nombre (sufijo `(con voz guia)`); botones Sin voz / Con voz guía (`kp.voice`), el cambio recarga el otro archivo en el mismo `currentTime`. Sin mezcla en vivo a propósito: dos elementos de audio se desfasan y Cast solo transmite el elemento de video.
+
+## Fila del reproductor (cambio)
+- `player/index.html`: `playNow` (al frente y suena ya), `enqueue` (sin repetidos), `playList` (carpeta/aleatorio reemplazan la fila), `clearQueue`, `stopAll`. La fila (`kp.queue`) se descarta si tiene más de 3 h (`kp.queueAt`) y si queda una vieja sin sonar se muestra "Seguir". Se dibujan como máximo 25 elementos.
+- Causa del problema original: tocar "Reproducir carpeta" o "Cantar" siempre agregaba al final (se acumulaban cientos de repetidas) y la fila persistía entre sesiones, así que lo viejo quedaba delante de lo nuevo.
