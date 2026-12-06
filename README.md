@@ -83,8 +83,8 @@ Abrir la app y elegir:
 - **▶ Reproducir carpeta** / **🔀 Aleatorio**: **reemplazan la fila y empiezan ya**, así que tocarlos varias veces no acumula canciones.
 - En la fila: **▶ Ya** salta a esa canción, **✕** la quita, **🗑 Vaciar fila** borra todo lo que espera (la que suena sigue) y **⏹ Parar** detiene la música y vacía todo.
 - Una fila de hace más de 3 horas se descarta sola al abrir la app.
-**Para ver en la TV (Chromecast / Smart TV con Google Cast):** en Chrome, menú ⋮ → **Transmitir…** → elige la TV. La TV muestra toda la app y sigues eligiendo canciones desde el teléfono sin volver a conectar.
-(El botón 📡 de la app transmite solo el video de la canción que suena, por eso pide empezar una canción primero. En iPhone: AirPlay.)
+**Para ver en la TV (Chromecast / Smart TV con Google Cast):** teléfono y TV en el mismo Wi-Fi. Toca **▶ Ya** en una canción y luego **📡 Solo el video en la TV**: la TV muestra únicamente el video con la letra y el teléfono queda libre para elegir canciones. Si al pasar de canción se corta, toca 📡 otra vez.
+**No uses** el menú ⋮ de Chrome → Transmitir…: ese manda toda la pantalla del teléfono (con la app). Sirve solo como respaldo si 📡 no encuentra la TV. En iPhone: AirPlay.
 Si agregaste canciones nuevas desde la PC, toca ⟳ para actualizar la lista.
 
 ## Notas

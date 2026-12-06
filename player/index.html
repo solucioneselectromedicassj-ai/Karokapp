@@ -94,7 +94,7 @@
   <div class="hint" id="guideInfo" style="margin:-2px 2px 8px"></div>
   <div class="row">
     <button class="sec" id="nextBtn">⏭ Siguiente</button>
-    <button class="sec" id="castBtn" style="display:none">📡 Transmitir a la TV</button>
+    <button class="sec" id="castBtn" style="display:none">📡 Solo el video en la TV</button>
     <button class="sec fit" id="fsBtn" title="Pantalla completa">⛶</button>
   </div>
 
@@ -114,9 +114,9 @@
 </main>
 
 <dialog id="castDlg">
-  <b>Mostrar en la TV</b>
-  <p class="hint"><b>Opción 1: toda la app en la TV (recomendada).</b> En Chrome toca el menú ⋮ → <b>Transmitir…</b> y elige tu TV. La TV muestra la app y sigues eligiendo canciones desde el teléfono, sin volver a conectar.</p>
-  <p class="hint"><b>Opción 2: solo el video.</b> Empieza una canción (toca “Cantar”) y luego este botón <b>📡 Transmitir a la TV</b>.</p>
+  <b>Ver el karaoke en la TV</b>
+  <p class="hint"><b>Solo el video (recomendado):</b><br>1. Toca <b>▶ Ya</b> en una canción.<br>2. Toca <b>📡 Solo el video en la TV</b> y elige tu TV (teléfono y TV en el mismo Wi-Fi).<br>La TV muestra únicamente el video con la letra, y el teléfono queda libre para elegir canciones. Si al pasar de canción se corta, toca 📡 otra vez.</p>
+  <p class="hint"><b>No uses</b> el menú ⋮ de Chrome → Transmitir…: ese manda <b>toda la pantalla</b> del teléfono, con la app incluida. Sirve solo si 📡 no encuentra la TV.</p>
   <div class="row" style="margin-top:10px"><button id="castClose">Entendido</button></div>
 </dialog>
 <dialog id="dlg">
@@ -346,7 +346,11 @@ $('castBtn').onclick = () => {
   else vid.webkitShowPlaybackTargetPicker();
 };
 
-if ('remote' in vid) { vid.remote.onconnect = () => toast('Transmitiendo a la TV'); vid.remote.ondisconnect = () => toast('Se desconectó de la TV'); }
+const CAST_LABEL = '📡 Solo el video en la TV';
+if ('remote' in vid) {
+  vid.remote.onconnect = () => { toast('La TV muestra solo el video. Sigue eligiendo canciones aquí'); $('castBtn').textContent = '📺 Viendo en la TV'; $('castBtn').classList.add('sel'); };
+  vid.remote.ondisconnect = () => { toast('Se desconectó de la TV. Toca 📡 para volver a conectar'); $('castBtn').textContent = CAST_LABEL; $('castBtn').classList.remove('sel'); };
+}
 $('castClose').onclick = () => $('castDlg').close();
 
 // ---------- Ajustes e instalación ----------
