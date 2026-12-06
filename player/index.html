@@ -28,6 +28,7 @@
   .tag { display:inline-block; font-size:.72rem; padding:2px 8px; border-radius:999px; margin-top:3px; }
   .tag.ok { background:rgba(110,231,160,.15); color:#6ee7a0; } .tag.no { background:rgba(185,167,214,.12); color:var(--muted); }
   .item.dim { opacity:.55; }
+  #stage.oncast video { display:none !important; } #stage.oncast #idle { display:flex !important; }
   .acts { display:flex; gap:6px; flex:none; } .item .acts button { padding:10px 14px; }
   .qhead { display:flex; gap:6px; align-items:center; margin-top:22px; } .qhead h2 { flex:1; margin:0; }
   button.warn { background:transparent; border:1px solid #ff8b8b; color:#ff8b8b; padding:8px 10px; font-size:.8rem; }
@@ -95,6 +96,7 @@
   <div class="row">
     <button class="sec" id="nextBtn">⏭ Siguiente</button>
     <button class="sec" id="castBtn" style="display:none">📡 Solo el video en la TV</button>
+    <button class="sec fit" id="castPause" style="display:none" title="Pausar / seguir en la TV">⏯</button>
     <button class="sec fit" id="fsBtn" title="Pantalla completa">⛶</button>
   </div>
 
@@ -115,8 +117,8 @@
 
 <dialog id="castDlg">
   <b>Ver el karaoke en la TV</b>
-  <p class="hint"><b>Solo el video (recomendado):</b><br>1. Toca <b>▶ Ya</b> en una canción.<br>2. Toca <b>📡 Solo el video en la TV</b> y elige tu TV (teléfono y TV en el mismo Wi-Fi).<br>La TV muestra únicamente el video con la letra, y el teléfono queda libre para elegir canciones. Si al pasar de canción se corta, toca 📡 otra vez.</p>
-  <p class="hint"><b>No uses</b> el menú ⋮ de Chrome → Transmitir…: ese manda <b>toda la pantalla</b> del teléfono, con la app incluida. Sirve solo si 📡 no encuentra la TV.</p>
+  <p class="hint"><b>Solo el video (recomendado):</b><br>1. Toca <b>▶ Ya</b> en una canción.<br>2. Toca <b>📡 Solo el video en la TV</b> y elige tu TV (teléfono y TV en el mismo Wi-Fi).<br>La TV muestra únicamente el video con la letra. Si al pasar de canción se corta, toca 📡 otra vez.</p>
+  <p class="hint"><b>No uses</b> el menú ⋮ de Chrome → Transmitir…: ese manda <b>toda la pantalla</b> del teléfono, con la app incluida.</p>
   <div class="row" style="margin-top:10px"><button id="castClose">Entendido</button></div>
 </dialog>
 <dialog id="dlg">
@@ -300,13 +302,22 @@ $('queue').onclick = e => {
 
 function playNext() {                                // reproduce la primera de la fila (queue[0] = la que suena)
   const cur = queue[0];
-  if (!cur) { playing = null; $('stage').classList.remove('playing'); vid.removeAttribute('src'); vid.load(); $('now').textContent = ''; setWake(false); renderQueue(); return; }
+  if (!cur) {
+    playing = null; $('stage').classList.remove('playing'); vid.removeAttribute('src'); vid.load(); $('now').textContent = ''; setWake(false); renderQueue();
+    if (castSession && castMedia) { try { castMedia.stop(new chrome.cast.media.StopRequest(), () => {}, () => {}); } catch {} }
+    paintCast(); return;
+  }
   playing = cur.qid;
   $('stage').classList.add('playing');
   $('now').innerHTML = `🎤 <b>${esc(cur.singer)}</b> — ${esc(cur.title)}`;
   if (voice === 'guide' && !cur.gid) toast('Esta canción no tiene voz guía: suena sin voz');
-  vid.src = fileUrl(songFile(cur));
-  vid.play().catch(() => toast('Toca ▶ para empezar'));
+  if (castSession) {                                // la TV reproduce esta canción; el teléfono solo controla
+    try { vid.pause(); } catch {}
+    paintCast(); loadOnCast(cur, 0);
+  } else {
+    vid.src = fileUrl(songFile(cur));
+    vid.play().catch(() => toast('Toca ▶ para empezar'));
+  }
   setWake(true); renderQueue();
   if ('mediaSession' in navigator) { try { navigator.mediaSession.metadata = new MediaMetadata({ title: cur.title, artist: cur.singer, album: 'Karaoke Party', artwork: [{ src: '/icon-512.png', sizes: '512x512', type: 'image/png' }] }); } catch {} }
 }
@@ -322,6 +333,7 @@ function setVoice(v) {
   const cur = queue[0];
   if (playing == null || !cur) return;
   if (v === 'guide' && !cur.gid) { toast('Esta canción todavía no tiene voz guía'); return; }
+  if (castSession) { loadOnCast(cur, castPosition()); return; }      // en la TV: la misma canción en la otra versión, desde el mismo segundo
   const t = vid.currentTime, wasPaused = vid.paused;
   vid.src = fileUrl(songFile(cur));
   vid.addEventListener('loadedmetadata', function f() {
@@ -342,12 +354,94 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 // Transmitir a la TV: Chromecast / Google Cast (Chrome) o AirPlay (Safari)
 if ('remote' in vid || typeof vid.webkitShowPlaybackTargetPicker === 'function') $('castBtn').style.display = '';
-$('castBtn').onclick = () => {
+$('castBtn').onclick = async () => {
+  if (castReady) {                                  // Google Cast: conectar no exige tener una canción sonando
+    const ctx = cast.framework.CastContext.getInstance();
+    if (castSession) { if (confirm('¿Desconectar de la TV? La música sigue en el teléfono.')) ctx.endCurrentSession(true); return; }
+    try { const err = await ctx.requestSession(); if (err && err !== 'cancel') { lastCastErr = 'requestSession: ' + err; toast(castSdkError(err)); } }
+    catch (e) { lastCastErr = 'requestSession: ' + (e && e.message || e); toast('No se pudo conectar con la TV'); }
+    return;
+  }
+  // Respaldo (navegadores sin Google Cast): reproducción remota del navegador, menos fiable al cambiar de canción
   if (playing == null) return $('castDlg').showModal();
   if ('remote' in vid) vid.remote.prompt().catch(e => { lastCastErr = `${e.name}: ${e.message}`; toast(castErrorMessage(e)); });
   else vid.webkitShowPlaybackTargetPicker();
 };
 let lastCastErr = '';
+// ---------- Google Cast: la TV reproduce cada canción que le mandamos (cambiar de canción siempre cambia en la TV) ----------
+let castReady = false, castSession = null, castMedia = null, castTime = 0;
+const castDone = new Set(), IDLE_HTML = $('idle').innerHTML;
+window.__onGCastApiAvailable = ok => { if (ok) initCast(); };
+function initCast() {
+  try {
+    const ctx = cast.framework.CastContext.getInstance();
+    ctx.setOptions({ receiverApplicationId: chrome.cast.media.DEFAULT_MEDIA_RECEIVER_APP_ID, autoJoinPolicy: chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED });
+    ctx.addEventListener(cast.framework.CastContextEventType.SESSION_STATE_CHANGED, onCastSession);
+    castReady = true; $('castBtn').style.display = '';
+    castSession = ctx.getCurrentSession() || null;
+    paintCast();
+  } catch (e) { castReady = false; lastCastErr = 'Cast SDK: ' + (e && e.message || e); }
+}
+function onCastSession(e) {
+  const S = cast.framework.SessionState;
+  if (e.sessionState === S.SESSION_STARTED || e.sessionState === S.SESSION_RESUMED) {
+    castSession = cast.framework.CastContext.getInstance().getCurrentSession(); castMedia = null;
+    toast('Conectado: la TV muestra solo el video');
+    const cur = current();
+    if (cur) { const t = vid.currentTime || 0; try { vid.pause(); } catch {} paintCast(); loadOnCast(cur, t); } else paintCast();
+  } else if (e.sessionState === S.SESSION_ENDED) {
+    const t = castPosition(); castSession = null; castMedia = null; paintCast(); toast('Se desconectó de la TV');
+    const cur = current();
+    if (cur) {                                      // la canción sigue en el teléfono desde donde iba
+      vid.src = fileUrl(songFile(cur));
+      vid.addEventListener('loadedmetadata', function f() { vid.removeEventListener('loadedmetadata', f); try { vid.currentTime = t; } catch {} });
+      vid.play().catch(() => {});
+    }
+  }
+}
+// Segundo exacto en que va la canción en la TV (la TV informa su posición; si no, se usa el último valor guardado)
+function castPosition() { try { if (castMedia && castMedia.getEstimatedTime) return castMedia.getEstimatedTime() || 0; } catch {} return castTime; }
+function paintCast() {
+  const on = !!castSession, cur = current();
+  $('castBtn').textContent = on ? '📺 En la TV · Desconectar' : (castReady ? '📡 Conectar a la TV' : '📡 Solo el video en la TV');
+  $('castBtn').classList.toggle('sel', on);
+  $('castPause').style.display = on ? '' : 'none';
+  $('stage').classList.toggle('oncast', on);
+  $('idle').innerHTML = on ? `<b>📺 Sonando en la TV</b><span>${cur ? esc(cur.title) : 'Elige una canción'}</span>` : IDLE_HTML;
+}
+function loadOnCast(cur, startAt = 0) {
+  if (!castSession || !cur) return;
+  const info = new chrome.cast.media.MediaInfo(fileUrl(songFile(cur)), 'video/mp4');
+  info.streamType = chrome.cast.media.StreamType.BUFFERED;
+  info.metadata = new chrome.cast.media.GenericMediaMetadata();
+  info.metadata.title = cur.title; info.metadata.subtitle = cur.singer;
+  const req = new chrome.cast.media.LoadRequest(info);
+  req.autoplay = true; req.currentTime = startAt || 0;
+  const forQid = cur.qid, session = castSession; castTime = startAt || 0;
+  session.loadMedia(req).then(err => {
+    if (err) { lastCastErr = 'loadMedia: ' + err; toast('La TV no pudo cargar esta canción (' + err + ')'); return; }
+    const m = session.getMediaSession();
+    if (m) { castMedia = m; m.addUpdateListener(() => onCastMedia(m, forQid)); }
+  }, e => { lastCastErr = 'loadMedia: ' + (e && e.message || e); toast('No se pudo enviar la canción a la TV'); });
+}
+function onCastMedia(m, forQid) {
+  if (!m || forQid !== playing || castDone.has(forQid)) return;
+  try { castTime = m.getEstimatedTime(); } catch {}
+  const PS = chrome.cast.media.PlayerState, IR = chrome.cast.media.IdleReason;
+  if (m.playerState === PS.IDLE && m.idleReason === IR.FINISHED) { castDone.add(forQid); advance(); }
+  else if (m.playerState === PS.IDLE && m.idleReason === IR.ERROR) { castDone.add(forQid); toast('La TV no pudo reproducir esa canción. Paso a la siguiente…'); setTimeout(advance, 1500); }
+}
+$('castPause').onclick = () => {
+  const m = castSession && castSession.getMediaSession(); if (!m) return;
+  if (m.playerState === chrome.cast.media.PlayerState.PLAYING) m.pause(new chrome.cast.media.PauseRequest(), () => {}, () => {});
+  else m.play(new chrome.cast.media.PlayRequest(), () => {}, () => {});
+};
+const castSdkError = c => ({
+  receiver_unavailable: 'No encontré TVs. Mismo Wi-Fi, TV encendida, y prueba de nuevo en unos segundos',
+  timeout: 'La TV no respondió. Inténtalo de nuevo',
+  session_error: 'No se pudo conectar con la TV', channel_error: 'No se pudo conectar con la TV',
+  extension_missing: 'Este navegador no puede transmitir (usa Chrome)', api_not_initialized: 'Google Cast todavía está iniciando; espera un momento',
+}[c] || `No se pudo conectar (${c})`);
 const castErrorMessage = e => ({
   NotFoundError: 'No encontré TVs. Mismo Wi-Fi, TV encendida, y prueba de nuevo en unos segundos',
   NotSupportedError: 'Esa TV no puede recibir este video',
@@ -361,6 +455,7 @@ $('diagBtn').onclick = async () => {
   $('diag').textContent = 'Comprobando…';
   const c = navigator.connection || {}, out = [];
   out.push('Red del teléfono: ' + (c.type ? ({ wifi: 'Wi-Fi ✅', cellular: 'DATOS MÓVILES ❌ (conéctate al Wi-Fi de la TV)', ethernet: 'cable ✅' }[c.type] || c.type) : 'no se puede saber') + (c.effectiveType ? ` · velocidad ${c.effectiveType}` : ''));
+  out.push('Modo de transmisión: ' + (castReady ? 'Google Cast ✅ (recomendado)' : 'reproducción remota del navegador (puede fallar al cambiar de canción)') + (castSession ? ' · sesión conectada' : ' · sin conexión con la TV'));
   out.push('Este navegador puede transmitir: ' + ('remote' in vid ? 'sí ✅' : (typeof vid.webkitShowPlaybackTargetPicker === 'function' ? 'sí (AirPlay) ✅' : 'NO ❌ (usa Chrome)')));
   if ('remote' in vid) {
     out.push('Estado de la transmisión: ' + vid.remote.state);
@@ -424,5 +519,6 @@ if (!standalone && /iphone|ipad|ipod/i.test(navigator.userAgent)) { $('installBt
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 showView();
 </script>
+<script async src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
 </body>
 </html>

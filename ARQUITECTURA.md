@@ -40,3 +40,9 @@
 ## Fila del reproductor (cambio)
 - `player/index.html`: `playNow` (al frente y suena ya), `enqueue` (sin repetidos), `playList` (carpeta/aleatorio reemplazan la fila), `clearQueue`, `stopAll`. La fila (`kp.queue`) se descarta si tiene más de 3 h (`kp.queueAt`) y si queda una vieja sin sonar se muestra "Seguir". Se dibujan como máximo 25 elementos.
 - Causa del problema original: tocar "Reproducir carpeta" o "Cantar" siempre agregaba al final (se acumulaban cientos de repetidas) y la fila persistía entre sesiones, así que lo viejo quedaba delante de lo nuevo.
+
+## Transmisión a la TV (cambio)
+- Problema observado en la práctica: con la Remote Playback API de Chrome (`video.remote.prompt()`), al cambiar `src` la TV se quedaba con la canción anterior.
+- Ahora `player/index.html` usa el Google Cast Web Sender (`cast_sender.js?loadCastFramework=1`, receptor por defecto `CC1AD845`): `requestSession()`, y por cada canción `session.loadMedia(LoadRequest)` con la URL de Drive (`video/mp4`). Fin de canción = `media.playerState IDLE` + `idleReason FINISHED` -> `advance()`. Cambio de voz = `loadMedia` con `currentTime = castPosition()`. Pausa = `media.pause/play`. Desconectar = la canción sigue en el teléfono en esa posición.
+- Respaldo: Remote Playback (si `__onGCastApiAvailable(false)` o sin SDK). Diagnóstico en Ajustes muestra el modo.
+- No probado con una TV real: la lógica se probó con un Cast simulado (`cast_stub`). Limitación: si el teléfono bloquea la pantalla, la app puede no mandar la siguiente canción (una cola de Cast con `QueueLoadRequest` lo resolvería).
