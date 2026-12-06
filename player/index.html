@@ -124,6 +124,8 @@
   <p class="hint" id="cfgInfo"></p>
   <div class="row"><button class="sec" id="copyLink">📋 Copiar enlace de configuración</button></div>
   <p class="hint">Ese enlace guarda la carpeta y la clave en otro teléfono de la casa con un solo toque.</p>
+  <div class="row" style="margin-top:12px"><button class="sec" id="diagBtn">🔍 Diagnóstico de la TV</button></div>
+  <pre id="diag" class="hint" style="white-space:pre-wrap;margin:8px 0 0;font-family:inherit"></pre>
   <div class="row" style="margin-top:12px"><button class="ghost" id="resetCfg">Cambiar carpeta / clave</button><button id="closeDlg">Cerrar</button></div>
 </dialog>
 <div id="toast"></div>
@@ -342,8 +344,43 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 if ('remote' in vid || typeof vid.webkitShowPlaybackTargetPicker === 'function') $('castBtn').style.display = '';
 $('castBtn').onclick = () => {
   if (playing == null) return $('castDlg').showModal();
-  if ('remote' in vid) vid.remote.prompt().catch(e => toast(e.name === 'NotFoundError' ? 'No encontré TVs. ¿Están en el mismo Wi-Fi?' : 'No se pudo transmitir'));
+  if ('remote' in vid) vid.remote.prompt().catch(e => { lastCastErr = `${e.name}: ${e.message}`; toast(castErrorMessage(e)); });
   else vid.webkitShowPlaybackTargetPicker();
+};
+let lastCastErr = '';
+const castErrorMessage = e => ({
+  NotFoundError: 'No encontré TVs. Mismo Wi-Fi, TV encendida, y prueba de nuevo en unos segundos',
+  NotSupportedError: 'Esa TV no puede recibir este video',
+  InvalidStateError: 'Ya hay una conexión en curso, espera un momento',
+  NotAllowedError: 'No se eligió ninguna TV',
+  AbortError: 'Se canceló la conexión',
+}[e.name] || `No se pudo transmitir (${e.name})`);
+
+// Diagnóstico: dice qué ve este teléfono (red, soporte, TVs encontradas, último error) para saber por qué falla
+$('diagBtn').onclick = async () => {
+  $('diag').textContent = 'Comprobando…';
+  const c = navigator.connection || {}, out = [];
+  out.push('Red del teléfono: ' + (c.type ? ({ wifi: 'Wi-Fi ✅', cellular: 'DATOS MÓVILES ❌ (conéctate al Wi-Fi de la TV)', ethernet: 'cable ✅' }[c.type] || c.type) : 'no se puede saber') + (c.effectiveType ? ` · velocidad ${c.effectiveType}` : ''));
+  out.push('Este navegador puede transmitir: ' + ('remote' in vid ? 'sí ✅' : (typeof vid.webkitShowPlaybackTargetPicker === 'function' ? 'sí (AirPlay) ✅' : 'NO ❌ (usa Chrome)')));
+  if ('remote' in vid) {
+    out.push('Estado de la transmisión: ' + vid.remote.state);
+    const sample = (queue[0] && songFile(queue[0])) || (lib[0] && lib[0].songs[0] && lib[0].songs[0].id);
+    if (!sample) out.push('TVs encontradas: (elige una canción para poder comprobarlo)');
+    else {
+      const t = document.createElement('video');
+      t.preload = 'none'; t.src = fileUrl(sample);
+      let found = false, api = true;
+      await new Promise(res => {
+        t.remote.watchAvailability(a => { if (a) { found = true; res(); } }).catch(() => { api = false; res(); });
+        setTimeout(res, 5000);
+      });
+      try { t.remote.cancelWatchAvailability(); } catch {}
+      out.push('TVs encontradas en la red: ' + (!api ? 'este navegador no lo informa' : found ? 'sí ✅' : 'NINGUNA ❌ (mismo Wi-Fi, TV encendida y despierta)'));
+    }
+  }
+  out.push('Último error al transmitir: ' + (lastCastErr || 'ninguno'));
+  out.push('Navegador: ' + ((navigator.userAgent.match(/(Chrome|Firefox|Safari|SamsungBrowser)\/[\d.]+/g) || []).join(' ') || 'desconocido'));
+  $('diag').textContent = out.join('\n');
 };
 
 const CAST_LABEL = '📡 Solo el video en la TV';
